@@ -5,67 +5,75 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Chart from 'chart.js/auto';
 import {
-  Activity,
-  ArrowUpRight,
-  Compass,
-  Gauge,
-  MapPin,
+  CalendarCheck,
+  CheckCircle2,
+  Clock,
+  DollarSign,
+  Package,
   Plus,
-  Route,
-  TrendingUp,
   Users,
-  Wallet,
+  XCircle,
 } from 'lucide-react';
-import { useApp } from '@/context/AppContext';
 import { apiFetch } from '@/lib/api';
+import { useApp } from '@/context/AppContext';
+import { formatRM, type BookingRecord } from '@/lib/types';
 import { Badge } from '@/components/ui/Badge';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { PageSkeleton } from '@/components/ui/Skeleton';
 
-interface AdminDashboardData {
-  stats: {
-    users: number;
-    assets: number;
-    trips: number;
-    itineraries: number;
-    avg_runtime: number;
-    avg_improve: number;
-    avg_cost: number;
+interface AdminOverviewData {
+  kpis: {
+    total_revenue: number;
+    total_bookings: number;
+    confirmed_bookings: number;
+    pending_bookings: number;
+    cancelled_bookings: number;
+    total_users: number;
+    active_users: number;
+    total_packages: number;
+    published_packages: number;
+    pending_payments: number;
+    successful_payments: number;
+    failed_payments: number;
   };
-  by_region: Record<string, number>;
-  interest_count: Record<string, number>;
-  latest_hist: number[];
-  latest_weights: Record<string, number>;
-  recent_trips: {
+  charts: {
+    months: string[];
+    revenue: number[];
+    bookings: number[];
+    status_breakdown: {
+      confirmed: number;
+      pending_payment: number;
+      cancelled: number;
+    };
+  };
+  popular_packages: {
     id: number;
-    user_name: string;
-    region: string;
-    days: number;
-    budget: number;
-    status: string;
-    has_itinerary: boolean;
+    slug: string;
+    title: string;
+    destination: string;
+    effective_price: number;
+    is_published: boolean;
+    bookings_count: number;
+    revenue: number;
   }[];
-  recent_metrics: {
+  recent_bookings: BookingRecord[];
+  recent_users: {
     id: number;
-    iterations: number;
-    candidates: number;
-    runtime_ms: number;
-    initial_objective: number;
-    best_objective: number;
-    improvement_pct: number;
+    name: string;
+    email: string;
+    role: string;
+    is_active_account: boolean;
+    created_at: string;
   }[];
 }
 
 export default function AdminDashboardPage() {
-  const { user, loadingAuth, flash, theme } = useApp();
   const router = useRouter();
-  const [data, setData] = useState<AdminDashboardData | null>(null);
+  const { user, loadingAuth } = useApp();
+  const [data, setData] = useState<AdminOverviewData | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const regionRef = useRef<HTMLCanvasElement | null>(null);
-  const interestRef = useRef<HTMLCanvasElement | null>(null);
-  const convRef = useRef<HTMLCanvasElement | null>(null);
-  const opRef = useRef<HTMLCanvasElement | null>(null);
+  const revenueCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const statusCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     if (loadingAuth) return;
@@ -74,411 +82,373 @@ export default function AdminDashboardPage() {
       return;
     }
     if (!user.is_admin) {
-      flash('Administrator access is required for this section.', 'error');
-      router.replace('/dashboard');
+      router.replace('/profile');
       return;
     }
-
-    apiFetch<AdminDashboardData>('/api/admin/dashboard').then((res) => {
-      if (res.status === 401) {
-        router.replace('/login?next=/admin');
-        return;
-      }
-      if (res.status === 403) {
-        router.replace('/dashboard');
-        return;
-      }
-      if (res.ok) {
-        setData(res.data);
-      }
+    apiFetch<AdminOverviewData>('/api/admin/overview').then((res) => {
+      if (res.ok) setData(res.data);
       setLoading(false);
     });
-  }, [loadingAuth, user, router, flash]);
+  }, [user, loadingAuth, router]);
 
   useEffect(() => {
-    if (!data || !regionRef.current || !interestRef.current || !convRef.current || !opRef.current) {
-      return;
+    if (!data) return;
+    const charts: Chart[] = [];
+
+    if (revenueCanvasRef.current) {
+      charts.push(
+        new Chart(revenueCanvasRef.current, {
+          type: 'bar',
+          data: {
+            labels: data.charts.months,
+            datasets: [
+              {
+                label: 'Revenue (MYR)',
+                data: data.charts.revenue,
+                backgroundColor: '#0d9488',
+                borderRadius: 6,
+                yAxisID: 'y',
+              },
+              {
+                label: 'Bookings',
+                data: data.charts.bookings,
+                type: 'line',
+                borderColor: '#f59e0b',
+                backgroundColor: '#f59e0b',
+                tension: 0.3,
+                yAxisID: 'y1',
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom' } },
+            scales: {
+              y: { beginAtZero: true, title: { display: true, text: 'MYR' } },
+              y1: {
+                beginAtZero: true,
+                position: 'right',
+                grid: { drawOnChartArea: false },
+                ticks: { stepSize: 1 },
+              },
+            },
+          },
+        })
+      );
     }
 
-    const isDark = theme === 'dark';
-    const textColor = isDark ? '#a1a1aa' : '#52525b';
-    const gridColor = isDark ? '#27272a' : '#f4f4f5';
+    if (statusCanvasRef.current) {
+      const sb = data.charts.status_breakdown;
+      charts.push(
+        new Chart(statusCanvasRef.current, {
+          type: 'doughnut',
+          data: {
+            labels: ['Confirmed / Completed', 'Pending Payment', 'Cancelled'],
+            datasets: [
+              {
+                data: [sb.confirmed, sb.pending_payment, sb.cancelled],
+                backgroundColor: ['#10b981', '#f59e0b', '#ef4444'],
+                borderWidth: 0,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom' } },
+          },
+        })
+      );
+    }
 
-    const baseOpts = {
-      maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
-    };
-
-    const c1 = new Chart(regionRef.current, {
-      type: 'bar',
-      options: {
-        ...baseOpts,
-        scales: {
-          x: { ticks: { color: textColor, font: { size: 11 } }, grid: { display: false } },
-          y: {
-            beginAtZero: true,
-            ticks: { precision: 0, color: textColor, font: { size: 11 } },
-            grid: { color: gridColor },
-          },
-        },
-      },
-      data: {
-        labels: Object.keys(data.by_region),
-        datasets: [
-          {
-            data: Object.values(data.by_region),
-            backgroundColor: '#0d9488',
-            borderRadius: 4,
-            maxBarThickness: 36,
-          },
-        ],
-      },
-    });
-
-    const c2 = new Chart(interestRef.current, {
-      type: 'bar',
-      options: {
-        ...baseOpts,
-        indexAxis: 'y',
-        scales: {
-          x: {
-            beginAtZero: true,
-            ticks: { precision: 0, color: textColor, font: { size: 11 } },
-            grid: { color: gridColor },
-          },
-          y: { ticks: { color: textColor, font: { size: 11 } }, grid: { display: false } },
-        },
-      },
-      data: {
-        labels: Object.keys(data.interest_count),
-        datasets: [
-          {
-            data: Object.values(data.interest_count),
-            backgroundColor: '#d97706',
-            borderRadius: 4,
-            maxBarThickness: 20,
-          },
-        ],
-      },
-    });
-
-    const c3 = new Chart(convRef.current, {
-      type: 'line',
-      options: {
-        ...baseOpts,
-        scales: {
-          x: {
-            title: { display: true, text: 'Iteration', color: textColor, font: { size: 11 } },
-            ticks: { color: textColor, font: { size: 11 } },
-            grid: { display: false },
-          },
-          y: {
-            ticks: { color: textColor, font: { size: 11 } },
-            grid: { color: gridColor },
-          },
-        },
-      },
-      data: {
-        labels: data.latest_hist.map((_, i) => i * 10),
-        datasets: [
-          {
-            data: data.latest_hist,
-            borderColor: '#0d9488',
-            backgroundColor: isDark ? 'rgba(20, 184, 166, 0.14)' : 'rgba(13, 148, 136, 0.1)',
-            borderWidth: 2,
-            fill: true,
-            tension: 0.2,
-            pointRadius: 0,
-          },
-        ],
-      },
-    });
-
-    const w = data.latest_weights;
-    const c4 = new Chart(opRef.current, {
-      type: 'bar',
-      options: {
-        ...baseOpts,
-        indexAxis: 'y',
-        scales: {
-          x: { ticks: { color: textColor, font: { size: 11 } }, grid: { color: gridColor } },
-          y: { ticks: { color: textColor, font: { size: 11 } }, grid: { display: false } },
-        },
-      },
-      data: {
-        labels: Object.keys(w).map((k) => k.replace(/_/g, ' ')),
-        datasets: [
-          {
-            data: Object.values(w),
-            backgroundColor: Object.keys(w).map((k) =>
-              k.includes('removal') ? '#e11d48' : '#2563eb'
-            ),
-            borderRadius: 4,
-            maxBarThickness: 20,
-          },
-        ],
-      },
-    });
-
-    return () => {
-      c1.destroy();
-      c2.destroy();
-      c3.destroy();
-      c4.destroy();
-    };
-  }, [data, theme]);
+    return () => charts.forEach((c) => c.destroy());
+  }, [data]);
 
   if (loadingAuth || loading || !data) {
-    return <PageSkeleton />;
+    return (
+      <div className="space-y-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[1, 2, 3, 4].map((n) => (
+            <div key={n} className="h-28 surface animate-pulse" />
+          ))}
+        </div>
+        <div className="h-80 surface animate-pulse" />
+      </div>
+    );
   }
 
-  const { stats, recent_trips, recent_metrics } = data;
-
-  const primaryKpis = [
-    { label: 'Travellers', value: stats.users, icon: Users },
-    { label: 'Travel Assets', value: stats.assets, icon: MapPin },
-    { label: 'Trip Requests', value: stats.trips, icon: Compass },
-    { label: 'Generated Itineraries', value: stats.itineraries, icon: Route },
-  ];
-
-  const performanceKpis = [
-    {
-      label: 'Average ALNS Runtime',
-      value: `${Math.round(stats.avg_runtime)} ms`,
-      icon: Gauge,
-    },
-    {
-      label: 'Average Objective Gain',
-      value: `+${stats.avg_improve.toFixed(1)}%`,
-      icon: TrendingUp,
-    },
-    {
-      label: 'Average Trip Cost',
-      value: `RM${Math.round(stats.avg_cost).toLocaleString()}`,
-      icon: Wallet,
-    },
-  ];
+  const k = data.kpis;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <PageHeader
-        title="Dashboard Overview"
-        description="System usage statistics and ALNS optimiser performance metrics."
+        title="Business Overview"
+        description="Live revenue, bookings, packages, and customer metrics sourced directly from the database."
         actions={
-          <Link href="/admin/assets/new" className="btn-accent">
-            <Plus className="h-4 w-4" />
-            Add Travel Asset
-          </Link>
+          <>
+            <Link href="/admin/packages/new" className="btn-accent btn-sm">
+              <Plus className="h-4 w-4" />
+              Create Package
+            </Link>
+            <Link href="/admin/bookings" className="btn-secondary btn-sm">
+              Manage Bookings
+            </Link>
+            <Link href="/admin/users" className="btn-secondary btn-sm">
+              Manage Users
+            </Link>
+          </>
         }
       />
 
-      {/* Primary KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {primaryKpis.map(({ label, value, icon: Icon }) => (
-          <div key={label} className="surface p-4">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{label}</p>
-              <Icon className="h-4 w-4 text-zinc-400 dark:text-zinc-500" />
-            </div>
-            <p className="mt-2 text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50 tabular-nums">
-              {value}
-            </p>
+      {/* Primary KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="surface p-5">
+          <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
+            <span>Total Revenue</span>
+            <DollarSign className="h-4 w-4 text-emerald-600" />
           </div>
-        ))}
+          <p className="text-2xl font-bold text-zinc-950 dark:text-zinc-50 mt-2">
+            {formatRM(k.total_revenue)}
+          </p>
+          <p className="text-xs text-zinc-500 mt-1">
+            {k.successful_payments} successful payment{k.successful_payments === 1 ? '' : 's'}
+          </p>
+        </div>
+
+        <div className="surface p-5">
+          <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
+            <span>Total Bookings</span>
+            <CalendarCheck className="h-4 w-4 text-brand-600" />
+          </div>
+          <p className="text-2xl font-bold text-zinc-950 dark:text-zinc-50 mt-2">
+            {k.total_bookings}
+          </p>
+          <p className="text-xs text-zinc-500 mt-1">
+            {k.confirmed_bookings} confirmed · {k.cancelled_bookings} cancelled
+          </p>
+        </div>
+
+        <div className="surface p-5">
+          <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
+            <span>Registered Travellers</span>
+            <Users className="h-4 w-4 text-sky-600" />
+          </div>
+          <p className="text-2xl font-bold text-zinc-950 dark:text-zinc-50 mt-2">
+            {k.total_users}
+          </p>
+          <p className="text-xs text-zinc-500 mt-1">{k.active_users} active accounts</p>
+        </div>
+
+        <div className="surface p-5">
+          <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
+            <span>Available Packages</span>
+            <Package className="h-4 w-4 text-indigo-600" />
+          </div>
+          <p className="text-2xl font-bold text-zinc-950 dark:text-zinc-50 mt-2">
+            {k.published_packages}{' '}
+            <span className="text-sm font-normal text-zinc-400">/ {k.total_packages}</span>
+          </p>
+          <p className="text-xs text-zinc-500 mt-1">Published on storefront</p>
+        </div>
       </div>
 
-      {/* Performance KPIs */}
-      <div className="grid sm:grid-cols-3 gap-4">
-        {performanceKpis.map(({ label, value, icon: Icon }) => (
-          <div key={label} className="surface p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{label}</p>
-              <p className="mt-1 text-xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50 tabular-nums">
-                {value}
-              </p>
-            </div>
-            <div className="flex h-9 w-9 items-center justify-center rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400">
-              <Icon className="h-4 w-4" />
-            </div>
+      {/* Payment Status Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="surface p-4 flex items-center gap-3">
+          <div className="h-9 w-9 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 flex items-center justify-center">
+            <CheckCircle2 className="h-5 w-5" />
           </div>
-        ))}
+          <div>
+            <p className="text-xs text-zinc-500">Successful Payments</p>
+            <p className="text-lg font-bold text-zinc-950 dark:text-zinc-50">
+              {k.successful_payments}
+            </p>
+          </div>
+        </div>
+        <div className="surface p-4 flex items-center gap-3">
+          <div className="h-9 w-9 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center">
+            <Clock className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-xs text-zinc-500">Pending Payments</p>
+            <p className="text-lg font-bold text-zinc-950 dark:text-zinc-50">
+              {k.pending_payments}
+            </p>
+          </div>
+        </div>
+        <div className="surface p-4 flex items-center gap-3">
+          <div className="h-9 w-9 rounded-lg bg-red-50 dark:bg-red-950/60 text-red-600 flex items-center justify-center">
+            <XCircle className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-xs text-zinc-500">Cancelled Bookings</p>
+            <p className="text-lg font-bold text-zinc-950 dark:text-zinc-50">
+              {k.cancelled_bookings}
+            </p>
+          </div>
+        </div>
       </div>
 
       {/* Charts */}
-      <div className="grid lg:grid-cols-2 gap-4">
-        <div className="surface p-5">
-          <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">Trips by Region</h2>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Total trip requests grouped by Malaysian destination.
-          </p>
-          <div className="h-60 mt-4">
-            <canvas ref={regionRef} />
-          </div>
-        </div>
-
-        <div className="surface p-5">
-          <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
-            Requested Interests
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-8 surface p-5">
+          <h2 className="text-sm font-bold text-zinc-950 dark:text-zinc-50 mb-4">
+            Revenue & Bookings (Last 6 Months)
           </h2>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Frequency of interest categories selected across trip requests.
-          </p>
-          <div className="h-60 mt-4">
-            <canvas ref={interestRef} />
+          <div className="h-64">
+            <canvas ref={revenueCanvasRef} />
           </div>
         </div>
 
-        <div className="surface p-5">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
-                Latest ALNS Convergence
-              </h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Best objective value sampled every 10 iterations.
-              </p>
-            </div>
-            <Activity className="h-4 w-4 text-zinc-400" />
-          </div>
-          <div className="h-60 mt-4">
-            <canvas ref={convRef} />
-          </div>
-        </div>
-
-        <div className="surface p-5">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
-                Latest ALNS Operator Weights
-              </h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Destroy operators (red) and repair operators (blue) at completion.
-              </p>
-            </div>
-          </div>
-          <div className="h-60 mt-4">
-            <canvas ref={opRef} />
+        <div className="lg:col-span-4 surface p-5">
+          <h2 className="text-sm font-bold text-zinc-950 dark:text-zinc-50 mb-4">
+            Booking Status Distribution
+          </h2>
+          <div className="h-64">
+            <canvas ref={statusCanvasRef} />
           </div>
         </div>
       </div>
 
-      {/* Recent Tables */}
-      <div className="grid lg:grid-cols-2 gap-4">
-        <div className="surface overflow-hidden">
-          <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800">
-            <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
-              Recent Trip Requests
+      {/* Popular Packages + Recent Users */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-7 surface overflow-hidden">
+          <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+            <h2 className="text-sm font-bold text-zinc-950 dark:text-zinc-50">
+              Popular Travel Packages
             </h2>
+            <Link
+              href="/admin/packages"
+              className="text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline"
+            >
+              Manage all
+            </Link>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="w-full text-sm">
               <thead>
                 <tr>
-                  <th className="th">Traveller</th>
-                  <th className="th">Region</th>
-                  <th className="th">Days</th>
-                  <th className="th text-right">Budget</th>
-                  <th className="th text-right">Status</th>
+                  <th className="th">Package</th>
+                  <th className="th">Price</th>
+                  <th className="th">Bookings</th>
+                  <th className="th">Revenue</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
-                {recent_trips.length > 0 ? (
-                  recent_trips.map((t) => (
-                    <tr
-                      key={t.id}
-                      className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/30 transition-colors"
-                    >
-                      <td className="td font-medium text-zinc-900 dark:text-zinc-100">
-                        {t.user_name}
-                      </td>
-                      <td className="td">{t.region}</td>
-                      <td className="td tabular-nums">{t.days}</td>
-                      <td className="td text-right tabular-nums">
-                        RM{Math.round(t.budget).toLocaleString()}
-                      </td>
-                      <td className="td text-right">
-                        {t.has_itinerary ? (
-                          <Link
-                            href={`/trip/${t.id}`}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 dark:text-brand-400 hover:underline"
-                          >
-                            <Badge variant="success" dot>
-                              {t.status}
-                            </Badge>
-                            <ArrowUpRight className="h-3 w-3" />
-                          </Link>
-                        ) : (
-                          <Badge variant={t.status === 'failed' ? 'danger' : 'neutral'} dot>
-                            {t.status}
-                          </Badge>
-                        )}
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td className="td text-center text-zinc-400 py-8" colSpan={5}>
-                      No trip requests recorded yet.
+              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                {data.popular_packages.map((p) => (
+                  <tr key={p.id}>
+                    <td className="td">
+                      <Link
+                        href={`/admin/packages/${p.id}/edit`}
+                        className="font-semibold text-zinc-900 dark:text-zinc-100 hover:text-brand-600"
+                      >
+                        {p.title}
+                      </Link>
+                      <p className="text-xs text-zinc-500">{p.destination}</p>
+                    </td>
+                    <td className="td text-xs">{formatRM(p.effective_price)}</td>
+                    <td className="td font-semibold">{p.bookings_count}</td>
+                    <td className="td font-semibold text-emerald-700 dark:text-emerald-400">
+                      {formatRM(p.revenue)}
                     </td>
                   </tr>
-                )}
+                ))}
               </tbody>
             </table>
           </div>
         </div>
 
-        <div className="surface overflow-hidden">
-          <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800">
-            <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
-              Algorithm Runs (Last 10)
+        <div className="lg:col-span-5 surface overflow-hidden">
+          <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+            <h2 className="text-sm font-bold text-zinc-950 dark:text-zinc-50">
+              Recent User Registrations
             </h2>
+            <Link
+              href="/admin/users"
+              className="text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline"
+            >
+              View users
+            </Link>
           </div>
+          <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+            {data.recent_users.map((u) => (
+              <div key={u.id} className="px-5 py-3 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                    {u.name}
+                  </p>
+                  <p className="text-xs text-zinc-500 truncate">{u.email}</p>
+                </div>
+                <div className="text-right shrink-0">
+                  <Badge variant={u.role === 'admin' ? 'brand' : 'neutral'}>{u.role}</Badge>
+                  <p className="text-[11px] text-zinc-400 mt-0.5">{u.created_at}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Recent Bookings */}
+      <div className="surface overflow-hidden">
+        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+          <h2 className="text-sm font-bold text-zinc-950 dark:text-zinc-50">Recent Bookings</h2>
+          <Link
+            href="/admin/bookings"
+            className="text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline"
+          >
+            View all bookings
+          </Link>
+        </div>
+        {data.recent_bookings.length === 0 ? (
+          <p className="p-6 text-sm text-zinc-500">No bookings recorded yet.</p>
+        ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="w-full text-sm">
               <thead>
                 <tr>
-                  <th className="th">Run</th>
-                  <th className="th">Iter.</th>
-                  <th className="th">Cand.</th>
-                  <th className="th text-right">Runtime</th>
-                  <th className="th text-right">Objective</th>
-                  <th className="th text-right">Gain</th>
+                  <th className="th">Reference</th>
+                  <th className="th">Customer</th>
+                  <th className="th">Package</th>
+                  <th className="th">Travel Date</th>
+                  <th className="th">Total</th>
+                  <th className="th">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
-                {recent_metrics.length > 0 ? (
-                  recent_metrics.map((m) => (
-                    <tr
-                      key={m.id}
-                      className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/30 transition-colors"
-                    >
-                      <td className="td font-medium text-zinc-900 dark:text-zinc-100 tabular-nums">
-                        #{m.id}
-                      </td>
-                      <td className="td tabular-nums">{m.iterations}</td>
-                      <td className="td tabular-nums">{m.candidates}</td>
-                      <td className="td text-right tabular-nums">
-                        {Math.round(m.runtime_ms)} ms
-                      </td>
-                      <td className="td text-right tabular-nums whitespace-nowrap">
-                        {m.initial_objective} / {m.best_objective}
-                      </td>
-                      <td className="td text-right">
-                        <Badge variant="success">+{m.improvement_pct}%</Badge>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td className="td text-center text-zinc-400 py-8" colSpan={6}>
-                      No optimiser runs recorded yet.
+              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                {data.recent_bookings.map((b) => (
+                  <tr key={b.id}>
+                    <td className="td font-mono text-xs font-semibold">{b.reference}</td>
+                    <td className="td">
+                      <p className="font-medium text-zinc-900 dark:text-zinc-100">
+                        {b.customer_name}
+                      </p>
+                      <p className="text-xs text-zinc-500">{b.customer_email}</p>
+                    </td>
+                    <td className="td max-w-[200px] truncate">{b.package_title}</td>
+                    <td className="td text-xs">{b.travel_date_display}</td>
+                    <td className="td font-semibold">{formatRM(b.total_amount)}</td>
+                    <td className="td">
+                      <Badge
+                        variant={
+                          b.status === 'confirmed' || b.status === 'completed'
+                            ? 'success'
+                            : b.status === 'cancelled'
+                            ? 'danger'
+                            : 'warning'
+                        }
+                        dot
+                      >
+                        {b.status.replace('_', ' ')}
+                      </Badge>
                     </td>
                   </tr>
-                )}
+                ))}
               </tbody>
             </table>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

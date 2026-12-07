@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api';
+import type { PendingBookingDraft } from '@/lib/types';
 
 export interface UserProfile {
   home_state: string;
@@ -15,6 +16,8 @@ export interface AuthUser {
   id: number;
   name: string;
   email: string;
+  phone: string;
+  avatar_url: string;
   role: string;
   is_admin: boolean;
   is_active_account: boolean;
@@ -30,6 +33,8 @@ export interface FlashMessage {
 
 export type ThemeMode = 'light' | 'dark';
 
+const PENDING_BOOKING_KEY = 'packmy-pending-booking';
+
 interface AppContextValue {
   user: AuthUser | null;
   loadingAuth: boolean;
@@ -41,6 +46,9 @@ interface AppContextValue {
   clearFlashes: () => void;
   theme: ThemeMode;
   toggleTheme: () => void;
+  pendingBooking: PendingBookingDraft | null;
+  setPendingBooking: (draft: PendingBookingDraft | null) => void;
+  clearPendingBooking: () => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -50,11 +58,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [loadingAuth, setLoadingAuth] = useState(true);
   const [flashes, setFlashes] = useState<FlashMessage[]>([]);
   const [theme, setTheme] = useState<ThemeMode>('light');
+  const [pendingBooking, setPendingBookingState] = useState<PendingBookingDraft | null>(null);
 
   useEffect(() => {
     const isDark = document.documentElement.classList.contains('dark');
     setTheme(isDark ? 'dark' : 'light');
+    try {
+      const raw = localStorage.getItem(PENDING_BOOKING_KEY);
+      if (raw) {
+        setPendingBookingState(JSON.parse(raw));
+      }
+    } catch {
+      // ignore invalid storage
+    }
   }, []);
+
+  const setPendingBooking = useCallback((draft: PendingBookingDraft | null) => {
+    setPendingBookingState(draft);
+    try {
+      if (draft) {
+        localStorage.setItem(PENDING_BOOKING_KEY, JSON.stringify(draft));
+      } else {
+        localStorage.removeItem(PENDING_BOOKING_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const clearPendingBooking = useCallback(() => {
+    setPendingBooking(null);
+  }, [setPendingBooking]);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
@@ -109,6 +143,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         clearFlashes,
         theme,
         toggleTheme,
+        pendingBooking,
+        setPendingBooking,
+        clearPendingBooking,
       }}
     >
       {children}
