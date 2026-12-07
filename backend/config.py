@@ -41,3 +41,10 @@ class Config:
 
     # Where the admin's ALNS parameter settings are saved
     ALNS_SETTINGS_FILE = os.path.join(BASE_DIR, "instance", "alns_settings.json")
+    UPLOAD_FOLDER = os.path.join(BASE_DIR, "uploads")
+    MAX_CONTENT_LENGTH = 8 * 1024 * 1024  # 8 MB max upload
+
+    # Payment configuration (explicitly distinguish test/sandbox vs live gateway)
+    PAYMENT_MODE = os.environ.get("PAYMENT_MODE", "test").lower()  # "test" or "live"
+    PAYMENT_PROVIDER = os.environ.get("PAYMENT_PROVIDER", "packmy_sandbox")
+    TAX_RATE = float(os.environ.get("TAX_RATE", "0.06"))  # 6% service tax

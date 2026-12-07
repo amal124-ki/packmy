@@ -141,8 +141,10 @@ def seed(reset=False):
                                      default_budget=1200, interests="culture,food,history")
         db.session.add_all([admin, demo])
         db.session.commit()
+        from seed_packages import seed_packages_if_empty
+        n_pkg = seed_packages_if_empty()
         n = TravelAsset.query.count()
-        print(f"Done! Added {n} travel assets and 2 accounts:")
+        print(f"Done! Added {n} travel assets, {n_pkg} travel packages, and 2 accounts:")
         print("  Admin     : admin@packmy.com / admin123")
         print("  Traveller : demo@packmy.com  / demo123")
 

@@ -3,14 +3,16 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { ShoppingBag } from 'lucide-react';
 import { AuthUser, useApp } from '@/context/AppContext';
 import { apiFetch } from '@/lib/api';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 
 function LoginForm() {
-  const { user, loadingAuth, setUser, clearFlashes } = useApp();
+  const { user, loadingAuth, setUser, clearFlashes, pendingBooking } = useApp();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const nextUrl = searchParams.get('next');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(false);
@@ -19,9 +21,13 @@ function LoginForm() {
 
   useEffect(() => {
     if (!loadingAuth && user) {
-      router.replace(user.is_admin ? '/admin' : '/dashboard');
+      if (nextUrl && nextUrl.startsWith('/')) {
+        router.replace(nextUrl);
+      } else {
+        router.replace(user.is_admin ? '/admin' : '/profile');
+      }
     }
-  }, [user, loadingAuth, router]);
+  }, [user, loadingAuth, router, nextUrl]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -40,16 +46,32 @@ function LoginForm() {
     }
 
     setUser(res.data.user);
-    const nxt = searchParams.get('next');
-    if (nxt && nxt.startsWith('/')) {
-      router.push(nxt);
+    if (nextUrl && nextUrl.startsWith('/')) {
+      router.push(nextUrl);
+    } else if (pendingBooking && !res.data.user.is_admin) {
+      router.push('/checkout');
     } else {
-      router.push(res.data.user.is_admin ? '/admin' : '/dashboard');
+      router.push(res.data.user.is_admin ? '/admin' : '/profile');
     }
   }
 
   return (
-    <div className="max-w-sm mx-auto pt-6 sm:pt-12">
+    <div className="max-w-md mx-auto pt-6 sm:pt-12">
+      {pendingBooking && (
+        <div className="mb-4 rounded-xl border border-brand-200 dark:border-brand-900 bg-brand-50/70 dark:bg-brand-950/40 p-4 flex items-start gap-3">
+          <ShoppingBag className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0 mt-0.5" />
+          <div className="text-xs">
+            <p className="font-semibold text-zinc-900 dark:text-zinc-100">
+              Your selected package is saved
+            </p>
+            <p className="text-zinc-600 dark:text-zinc-400 mt-0.5">
+              Sign in to continue checkout for <strong>{pendingBooking.package_title}</strong> (
+              {pendingBooking.travellers} traveller{pendingBooking.travellers > 1 ? 's' : ''}).
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="surface p-6 sm:p-8">
         <div className="mb-6">
           <img
@@ -57,11 +79,11 @@ function LoginForm() {
             alt="PackMY"
             className="h-10 w-10 object-contain rounded-md mb-4"
           />
-          <h1 className="text-xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+          <h1 className="text-xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">
             Sign in to PackMY
           </h1>
           <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-            Enter your account credentials to continue.
+            Access your bookings, receipts, and checkout securely.
           </p>
         </div>
 
@@ -117,7 +139,7 @@ function LoginForm() {
             Keep me signed in
           </label>
 
-          <button disabled={submitting} className="btn-primary w-full">
+          <button disabled={submitting} className="btn-accent w-full">
             {submitting ? 'Signing in...' : 'Sign in'}
           </button>
         </form>
@@ -126,8 +148,8 @@ function LoginForm() {
       <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-5 text-center">
         Do not have an account?{' '}
         <Link
-          className="font-medium text-zinc-900 dark:text-zinc-100 underline underline-offset-4 hover:text-brand-600 dark:hover:text-brand-400"
-          href="/register"
+          className="font-semibold text-zinc-900 dark:text-zinc-100 underline underline-offset-4 hover:text-brand-600 dark:hover:text-brand-400"
+          href={nextUrl ? `/register?next=${encodeURIComponent(nextUrl)}` : '/register'}
         >
           Create an account
         </Link>

@@ -55,6 +55,8 @@ def _serialize_user(user):
         "id": user.id,
         "name": user.name,
         "email": user.email,
+        "phone": getattr(user, "phone", "") or "",
+        "avatar_url": getattr(user, "avatar_url", "") or "",
         "role": user.role,
         "is_admin": user.is_admin,
         "is_active_account": user.is_active_account,
@@ -113,7 +115,7 @@ def api_register():
     if User.query.filter_by(email=email).first():
         return jsonify({"error": "That email is already registered. Please log in."}), 400
 
-    user = User(name=name, email=email)
+    user = User(name=name, email=email, phone=(data.get("phone") or "").strip())
     user.set_password(pw)
     user.profile = TravelProfile()
     db.session.add(user)
@@ -165,6 +167,8 @@ def api_profile():
         data = request.get_json(silent=True) or {}
         name = (data.get("name") or current_user.name).strip()
         current_user.name = name or current_user.name
+        if "phone" in data:
+            current_user.phone = (data.get("phone") or "").strip()
         prof.home_state = data.get("home_state", "")
         prof.travel_style = data.get("travel_style", "moderate")
         prof.pace = data.get("pace", "normal")
@@ -560,11 +564,10 @@ def api_admin_asset_delete(asset_id):
 @api_bp.route("/admin/users", methods=["GET"])
 @api_admin_required
 def api_admin_users():
-    rows = (db.session.query(User, func.count(TripRequest.id))
-            .outerjoin(TripRequest)
-            .group_by(User.id)
-            .order_by(User.created_at.desc())
-            .all())
+    from models import Booking
+    users = User.query.order_by(User.created_at.desc()).all()
+    trip_counts = dict(db.session.query(TripRequest.user_id, func.count(TripRequest.id)).group_by(TripRequest.user_id).all())
+    booking_counts = dict(db.session.query(Booking.user_id, func.count(Booking.id)).group_by(Booking.user_id).all())
     return jsonify({
         "current_user_id": current_user.id,
         "rows": [
@@ -572,13 +575,16 @@ def api_admin_users():
                 "id": u.id,
                 "name": u.name,
                 "email": u.email,
+                "phone": u.phone or "",
+                "avatar_url": u.avatar_url or "",
                 "role": u.role,
                 "is_admin": u.is_admin,
                 "is_active_account": u.is_active_account,
                 "created_at": u.created_at.strftime("%d %b %Y") if u.created_at else "",
-                "trip_count": n,
+                "trip_count": trip_counts.get(u.id, 0),
+                "booking_count": booking_counts.get(u.id, 0),
             }
-            for u, n in rows
+            for u in users
         ],
     })
 
