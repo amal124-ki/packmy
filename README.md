@@ -105,3 +105,23 @@ Open **http://localhost:3000** in your browser.
 python backend/benchmark_alns.py
 ```
 Compares the Greedy initial baseline against ALNS (100, 400, 800 iterations) across all 5 regions.
+
+## 4. Fuzzy Module and Tests
+
+The fuzzy module (`backend/ai/fuzzy.py`) gives each attraction a score from 0 to 1.
+It uses three inputs: interest match, budget ratio (ticket price ÷ daily allowance)
+and distance, with 27 Mamdani rules. The membership values come from Survey 1
+(40 respondents). They are saved in `backend/ai/fuzzy_params.json`, so we can
+change them without editing the code.
+
+`fuzzy_params_survey1.json` is a backup of the Survey 1 values. The tests always
+use this file.
+
+To run the tests:
+
+```
+cd backend
+python tests\test_fuzzy.py
+```
+Every line should show `ok`.
+
