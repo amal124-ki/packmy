@@ -41,6 +41,11 @@ BUDGET_SETS = ["expensive", "moderate", "cheap"]    # level 0, 1, 2
 DISTANCE_SETS = ["far", "moderate", "near"]         # level 0, 1, 2
 OUTPUT_SETS = ["very_low", "low", "medium", "high", "very_high"]
 
+# Food stops (hawker centres, night markets) are paid from the meal budget, which is
+# already deducted before the attraction allowance is calculated, so their price is not
+# counted again as an entry ticket.
+MEAL_CATEGORIES = {"food"}
+
 _PARAMS = None
 _SIMS = {}  # cache: (budget params, distance params) -> simulation
 
@@ -168,6 +173,13 @@ def interest_match(asset, interests):
     return min(score, 1.0)
 
 
+def ticket_price(asset):
+    """Entry price per person used for BAR and the trip budget (0 for food stops: see MEAL_CATEGORIES)."""
+    if (asset.category or "").lower() in MEAL_CATEGORIES:
+        return 0.0
+    return float(asset.est_cost or 0)
+
+
 def budget_affordability_ratio(price, allowance, cap=2.0):
     """BAR = ticket price / per-stop allowance (both per person). Free -> 0."""
     if price <= 0:
@@ -180,7 +192,7 @@ def budget_affordability_ratio(price, allowance, cap=2.0):
 def compute_inputs(asset, interests, allowance, base_lat, base_lon):
     params = load_params()
     return {
-        "budget": budget_affordability_ratio(asset.est_cost or 0, allowance,
+        "budget": budget_affordability_ratio(ticket_price(asset), allowance,
                                              params.get("budget_universe_max", 2.0)),
         "interest": float(interest_match(asset, interests)),
         "distance": float(min(haversine_km(base_lat, base_lon, asset.latitude, asset.longitude),
@@ -227,6 +239,34 @@ def strongest_rule(inputs, allowance=None, region=None):
     return best
 
 
+_INTEREST_TEXT = {"high": "Strong match with your interests", "medium": "Partly matches your interests",
+                  "low": "Not one of your chosen interests"}
+_BUDGET_TEXT = {"cheap": "Cheap for your budget", "moderate": "Moderately priced for your budget",
+                "expensive": "Pricey for your budget"}
+_OUTPUT_TEXT = {"very_high": "very high", "high": "high", "medium": "medium", "low": "low", "very_low": "very low"}
+
+
+def explain(asset, inputs, allowance=None, region=None):
+    """Plain-language reason for a score, built from the strongest fired rule (shown in the UI)."""
+    r = strongest_rule(inputs, allowance, region)
+    km = inputs["distance"]
+    if (asset.category or "").lower() in MEAL_CATEGORIES:
+        price = "Food stop, paid from your meal budget"
+    elif ticket_price(asset) == 0:
+        price = "Free entry"
+    else:
+        price = f"{_BUDGET_TEXT[r['budget']]} ({inputs['budget'] * 100:.0f}% of your per-stop allowance)"
+    dist = {"near": f"Near your hotel ({km:.1f} km)", "moderate": f"{km:.1f} km from your hotel",
+            "far": f"Far from your hotel ({km:.1f} km)"}[r["distance"]]
+    return {
+        "rule": r["rule"],
+        "strength": r["strength"],
+        "interest": r["interest"], "budget": r["budget"], "distance": r["distance"],
+        "output": _OUTPUT_TEXT[r["output"]],
+        "text": f"{_INTEREST_TEXT[r['interest']]} \u00b7 {price} \u00b7 {dist}",
+    }
+
+
 def rank_attractions(assets, interests, allowance, base_lat, base_lon, top_n=25, min_score=0.2, min_keep=6):
     """Score every attraction, sort, and keep the best ones for the optimiser.
     Places scoring below min_score are filtered out (unless we would have fewer than min_keep)."""
@@ -235,7 +275,8 @@ def rank_attractions(assets, interests, allowance, base_lat, base_lon, top_n=25,
     for a in assets:
         inp = compute_inputs(a, interests, allowance, base_lat, base_lon)
         score, rule = suitability(inp, allowance, region, explain=True)
-        ranked.append({"asset": a, "score": round(score, 4), "inputs": inp, "reason": rule})
+        ranked.append({"asset": a, "score": round(score, 4), "inputs": inp, "reason": rule,
+                       "ticket_pp": ticket_price(a)})
     ranked.sort(key=lambda r: (r["score"], r["asset"].rating), reverse=True)
     good = [r for r in ranked if r["score"] >= min_score]
     if len(good) < min_keep:

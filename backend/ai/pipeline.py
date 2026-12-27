@@ -86,7 +86,7 @@ def generate_itinerary(trip, travel_style="moderate", settings_path=None):
     # Per-stop attraction allowance per person: A = (B - H - F) / (T x D x stops per day of the pace)
     allowance = budget_left / travellers / max(days * max_stops, 1)
     # Hard filter: an attraction the whole group can never afford is removed before fuzzy scoring
-    attractions = [a for a in attractions if (a.est_cost or 0) * travellers <= budget_left]
+    attractions = [a for a in attractions if fuzzy.ticket_price(a) * travellers <= budget_left]
     if not attractions:
         raise ValueError(f"After the hotel and meals there is only RM{budget_left:,.0f} left, which is not "
                          f"enough for any attraction in {region}. Please increase the budget.")
@@ -112,7 +112,7 @@ def generate_itinerary(trip, travel_style="moderate", settings_path=None):
         for order, s in enumerate(sched, start=1):
             cand = ranked[s["idx"]]
             a = cand["asset"]
-            seg_cost = a.est_cost * travellers
+            seg_cost = cand.get("ticket_pp", a.est_cost) * travellers
             it.segments.append(ItinerarySegment(
                 asset=a, day_no=day_no, order_no=order, arrive_time=to_hhmm(s["arrive"]),
                 depart_time=to_hhmm(s["depart"]), travel_km=round(s["km"], 1),
@@ -159,3 +159,25 @@ def _route_km(ranked, route, base):
         return 0.0
     pts = [base] + [(ranked[i]["asset"].latitude, ranked[i]["asset"].longitude) for i in route] + [base]
     return sum(fuzzy.haversine_km(*a, *b) * ROAD_FACTOR for a, b in zip(pts, pts[1:]))
+
+
+def explain_itinerary(trip, it):
+    """Why each stop was recommended: rebuilds the fuzzy inputs used when the trip was planned
+    (allowance from the saved hotel and meal costs) and names the strongest fuzzy rule.
+    Returns {segment_id: {...}}. No database columns are needed."""
+    parsed = json.loads(trip.parsed_json or "{}")
+    travellers = max(1, trip.travellers or 1)
+    interests = parsed.get("interests") or (trip.interests or "").split(",")
+    max_stops = PACE_SETTINGS.get(parsed.get("pace", "normal"), PACE_SETTINGS["normal"])[2]
+    fixed = sum(e.amount for e in it.expenses if e.category in ("Accommodation", "Food"))
+    allowance = max(trip.budget - fixed, 0) / travellers / max(trip.days * max_stops, 1)
+    if it.accommodation:
+        base = (it.accommodation.latitude, it.accommodation.longitude)
+    else:
+        pts = TravelAsset.query.filter_by(region=trip.region, asset_type="attraction", is_active=True).all()
+        base = (sum(a.latitude for a in pts) / len(pts), sum(a.longitude for a in pts) / len(pts)) if pts else (0, 0)
+    out = {}
+    for s in it.segments:
+        inp = fuzzy.compute_inputs(s.asset, interests, allowance, *base)
+        out[s.id] = fuzzy.explain(s.asset, inp, allowance, trip.region)
+    return out
