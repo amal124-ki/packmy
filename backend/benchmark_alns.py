@@ -47,7 +47,7 @@ def run_benchmark():
         base = (hotel[1], hotel[2])
         budget_left = budget - hotel[3] * (days - 1) - 75 * travellers * days
         max_stops = PACE_SETTINGS[pace][2]
-        allowance = budget_left / travellers / max(days * 3, 1)
+        allowance = budget_left / travellers / max(days * max_stops, 1)
 
         ranked = fuzzy.rank_attractions(
             attractions, interests, allowance, *base,

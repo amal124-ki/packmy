@@ -83,7 +83,13 @@ def generate_itinerary(trip, travel_style="moderate", settings_path=None):
                 sum(a.longitude for a in attractions) / len(attractions))
 
     # Module 2: fuzzy ranking
-    allowance = budget_left / travellers / max(days * 3, 1)  # rough RM per stop per person
+    # Per-stop attraction allowance per person: A = (B - H - F) / (T x D x stops per day of the pace)
+    allowance = budget_left / travellers / max(days * max_stops, 1)
+    # Hard filter: an attraction the whole group can never afford is removed before fuzzy scoring
+    attractions = [a for a in attractions if (a.est_cost or 0) * travellers <= budget_left]
+    if not attractions:
+        raise ValueError(f"After the hotel and meals there is only RM{budget_left:,.0f} left, which is not "
+                         f"enough for any attraction in {region}. Please increase the budget.")
     ranked = fuzzy.rank_attractions(attractions, interests, allowance, *base,
                                     top_n=min(30, days * max_stops * 2 + 6), min_keep=days * 2)
 
