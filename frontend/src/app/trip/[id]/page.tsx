@@ -80,12 +80,15 @@ interface TripDetailPayload {
       amount: number;
     }[];
     metrics: {
+      algorithm?: string;
       iterations: number;
       runtime_ms: number;
       candidates: number;
       initial_objective: number;
       best_objective: number;
       improvement_pct: number;
+      history?: number[];
+      operator_weights?: Record<string, number>;
     } | null;
   };
   by_cat: Record<string, number>;
@@ -551,12 +554,43 @@ export default function TripItineraryPage() {
           </div>
 
           {it.metrics && (
-            <details className="group surface p-5">
+            <details className="group surface p-5" open>
               <summary className="flex cursor-pointer items-center justify-between text-sm font-semibold text-zinc-950 dark:text-zinc-50 list-none">
-                <span>Optimisation Summary</span>
+                <span className="flex items-center gap-2">
+                  ALNS Optimisation Summary
+                  <Badge variant="success" dot>
+                    Completed
+                  </Badge>
+                </span>
                 <ChevronDown className="h-4 w-4 text-zinc-400 transition-transform group-open:rotate-180" />
               </summary>
-              <div className="mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-800 space-y-2.5 text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+              <div className="mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-800 space-y-3 text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                <div className="grid grid-cols-2 gap-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 p-3">
+                  <div>
+                    <p className="text-[11px] text-zinc-400">Algorithm</p>
+                    <p className="font-semibold text-zinc-900 dark:text-zinc-100">
+                      ALNS (Adaptive Large Neighborhood Search)
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-zinc-400">Best Objective</p>
+                    <p className="font-semibold text-brand-700 dark:text-brand-400">
+                      {it.metrics.best_objective} (+{it.metrics.improvement_pct}%)
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-zinc-400">Iterations</p>
+                    <p className="font-semibold text-zinc-900 dark:text-zinc-100">
+                      {it.metrics.iterations} / {it.metrics.iterations}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-zinc-400">Execution Time</p>
+                    <p className="font-semibold text-zinc-900 dark:text-zinc-100">
+                      {Math.round(it.metrics.runtime_ms)} ms
+                    </p>
+                  </div>
+                </div>
                 <div>
                   <span className="font-medium text-zinc-900 dark:text-zinc-200">
                     NLP Extraction:{' '}
@@ -578,16 +612,7 @@ export default function TripItineraryPage() {
                     Fuzzy Logic Ranking:{' '}
                   </span>
                   Evaluated all active attractions in {trip.region} and selected the top{' '}
-                  {it.metrics.candidates} candidates.
-                </p>
-                <p>
-                  <span className="font-medium text-zinc-900 dark:text-zinc-200">
-                    ALNS Optimiser:{' '}
-                  </span>
-                  Completed {it.metrics.iterations} iterations in{' '}
-                  {Math.round(it.metrics.runtime_ms)} ms. Objective improved from{' '}
-                  {it.metrics.initial_objective} to {it.metrics.best_objective} (+
-                  {it.metrics.improvement_pct}%).
+                  {it.metrics.candidates} candidates for ALNS route optimisation.
                 </p>
               </div>
             </details>

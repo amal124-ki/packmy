@@ -1,0 +1,8 @@
+operator,mean_final_weight,total_global_best_wins
+random_removal,11.139,325
+worst_removal,10.796,296
+related_removal,11.2,296
+day_removal,11.062,147
+greedy_insert,11.765,327
+regret_insert,11.568,427
+random_greedy_insert,8.29,310

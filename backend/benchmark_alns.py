@@ -1,11 +1,11 @@
 """
-ALNS Evaluation & Benchmark Script (for Workshop 2 Chapter 5 Testing)
-=====================================================================
-Compares the Greedy initial solution against ALNS (100, 400, 800 iterations)
-across all 5 Malaysian regions using the sample data in seed.py.
+ALNS Performance Evaluation Script (PackMY)
+===========================================
+Evaluates Adaptive Large Neighborhood Search (ALNS) across 100, 400, and 800
+iterations on all 5 Malaysian regions using the sample data in seed.py.
 
 Run:
-    python benchmark_alns.py
+    python backend/benchmark_alns.py
 """
 from types import SimpleNamespace
 
@@ -35,15 +35,15 @@ TEST_CASES = [
 
 
 def run_benchmark():
-    print("\n=== PackMY ALNS Benchmark (Greedy Baseline vs ALNS) ===\n")
+    print("\n=== PackMY Adaptive Large Neighborhood Search (ALNS) Evaluation ===\n")
     header = (f"{'Region':<15} | {'Iter':>4} | {'Init Obj':>8} | {'Best Obj':>8} | "
-              f"{'Impr %':>7} | {'Init km':>7} | {'Best km':>7} | {'Stops':>5} | {'Time ms':>7}")
+              f"{'Impr %':>7} | {'Best km':>7} | {'Stops':>5} | {'Viols':>5} | {'Time ms':>7}")
     print(header)
     print("-" * len(header))
 
     for region, days, budget, travellers, interests, pace in TEST_CASES:
         attractions = [_make_asset(*row, region) for row in ATTRACTIONS[region]]
-        hotel = HOTELS[region][1]  # mid-range hotel as base
+        hotel = HOTELS[region][1]
         base = (hotel[1], hotel[2])
         budget_left = budget - hotel[3] * (days - 1) - 75 * travellers * days
         max_stops = PACE_SETTINGS[pace][2]
@@ -59,14 +59,12 @@ def run_benchmark():
                 ranked, base, days, pace, budget_left, travellers,
                 TRANSPORT_RATE_PER_KM, params={"iterations": iters, "seed": 42},
             )
-            init_sol = solver.initial_solution()
-            _, init_km = solver.cost(init_sol)
             res = solver.run()
-            stops = sum(len(d) for d in res["solution"])
             print(
                 f"{region:<15} | {iters:>4} | {res['initial_objective']:>8.1f} | "
                 f"{res['objective']:>8.1f} | {res['improvement_pct']:>6.1f}% | "
-                f"{init_km:>7.1f} | {res['total_km']:>7.1f} | {stops:>5} | {res['runtime_ms']:>7.1f}"
+                f"{res['total_km']:>7.1f} | {res['stops']:>5} | "
+                f"{res['constraint_violations']:>5} | {res['runtime_ms']:>7.1f}"
             )
         print("-" * len(header))
 

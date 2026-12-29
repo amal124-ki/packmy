@@ -360,12 +360,15 @@ def api_trip_detail(trip_id):
                 for e in expenses
             ],
             "metrics": ({
+                "algorithm": "Adaptive Large Neighborhood Search (ALNS)",
                 "iterations": it.metrics.iterations,
                 "runtime_ms": it.metrics.runtime_ms,
                 "candidates": it.metrics.candidates,
                 "initial_objective": it.metrics.initial_objective,
                 "best_objective": it.metrics.best_objective,
                 "improvement_pct": it.metrics.improvement_pct,
+                "history": json.loads(it.metrics.operator_stats or "{}").get("history", []),
+                "operator_weights": json.loads(it.metrics.operator_stats or "{}").get("weights", {}),
             } if it.metrics else None),
         },
         "by_cat": dict(by_cat),

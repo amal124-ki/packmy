@@ -10,7 +10,7 @@ It uses a 4-module AI pipeline:
 |---|---|---|---|
 | 1 | NLP | `backend/ai/nlp.py` | Tokenises the text and extracts region, days, budget, travellers, interests, and pace |
 | 2 | Fuzzy Logic | `backend/ai/fuzzy.py` | scikit-fuzzy Mamdani inference with centroid defuzzification (suitability score 0–1) |
-| 3 | ALNS | `backend/ai/alns.py` | Adaptive Large Neighbourhood Search (4 destroy ops, 3 repair ops, 2-opt polish, adaptive weights, simulated annealing) |
+| 3 | ALNS | `backend/ai/alns.py` | Adaptive Large Neighborhood Search (4 destroy ops, 3 repair ops, 2-opt polish, adaptive weights, temperature-based acceptance) |
 | 4 | Output | `backend/ai/pipeline.py`, `backend/utils/pdf.py` | Computes times, costs, expense logs, summary text, metrics, and PDF export |
 
 **Tech stack:** Next.js · React · Tailwind CSS · Leaflet · Chart.js · Python Flask API · Supabase (PostgreSQL)
@@ -26,7 +26,8 @@ packmy/
 │   ├── config.py               # Loads .env & configures Supabase PostgreSQL
 │   ├── models.py               # 8 SQLAlchemy database tables
 │   ├── seed.py                 # Seeds Malaysian sample data & demo accounts
-│   ├── benchmark_alns.py       # Greedy vs. ALNS evaluation benchmark script
+│   ├── benchmark_alns.py       # ALNS multi-iteration evaluation script
+│   ├── experiments/            # ALNS 30-run evaluation runner, CSVs, charts & report
 │   ├── requirements.txt        # Python dependencies
 │   ├── ai/
 │   │   ├── nlp.py              # Module 1: NLP entity extraction & summary
@@ -100,8 +101,9 @@ Open **http://localhost:3000** in your browser.
 
 ---
 
-## 3. ALNS Benchmark (Chapter 5 Testing)
+## 3. ALNS Performance Evaluation
 ```powershell
 python backend/benchmark_alns.py
+python backend/experiments/run_alns_evaluation.py
 ```
-Compares the Greedy initial baseline against ALNS (100, 400, 800 iterations) across all 5 regions.
+Evaluates Adaptive Large Neighborhood Search (ALNS) across all 5 Malaysian regions (30 independent seeded runs per region), saving raw CSVs and ALNS convergence/operator charts under `backend/experiments/results/`.

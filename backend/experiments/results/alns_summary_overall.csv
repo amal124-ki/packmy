@@ -1,0 +1,2 @@
+runs,initial_objective,best,worst,mean,median,std,ci95_low,ci95_high,mean_improvement_pct,mean_runtime_ms,std_runtime_ms,mean_best_iteration,median_best_iteration,mean_km,feasibility_pct,total_violations
+150,551.9328,865.5954,445.8404,649.0765,676.4135,146.0526,625.5123,672.6408,21.8616,90.6449,16.5557,133.45,91.5,72.66,100.0,0

@@ -97,6 +97,7 @@ class ALNS:
         self.dw = [1.0] * len(self.destroy_ops)
         self.rw = [1.0] * len(self.repair_ops)
         self.stats = {op.__name__: 0 for op in self.destroy_ops + self.repair_ops}
+        self.usage = {op.__name__: 0 for op in self.destroy_ops + self.repair_ops}
 
     # ------------------------------------------------------------------ helpers
     def travel_min(self, km):
@@ -153,6 +154,21 @@ class ALNS:
         if self.cost(sol)[0] > self.budget + 1e-6:
             return False
         return all(self.simulate_day(d) is not None for d in sol)
+
+    def count_violations(self, sol):
+        """Return exact count of hard constraint violations (0 means fully feasible)."""
+        violations = 0
+        visited = [i for d in sol for i in d]
+        if len(visited) != len(set(visited)):
+            violations += len(visited) - len(set(visited))
+        if self.cost(sol)[0] > self.budget + 1e-6:
+            violations += 1
+        for d in sol:
+            if len(d) > self.max_stops:
+                violations += 1
+            elif self.simulate_day(d) is None:
+                violations += 1
+        return violations
 
     def unassigned(self, sol):
         used = {i for d in sol for i in d}
@@ -328,18 +344,27 @@ class ALNS:
                 return k
         return len(weights) - 1
 
-    def run(self):
+    def run(self, record_every=10):
         t0 = time.perf_counter()
         current = self.initial_solution()
         cur_obj = init_obj = self.objective(current)
         best, best_obj = [d[:] for d in current], cur_obj
         temp = max(1e-3, -self.p["start_temperature_pct"] * abs(init_obj or 100) / math.log(0.5))
         history = [round(best_obj, 2)]
+        max_iters = int(self.p["iterations"])
+        stagnation_limit = self.p.get("stagnation_limit")
+        best_iteration = 0
+        stagnant = 0
+        completed_iters = 0
 
-        for it in range(int(self.p["iterations"])):
+        for it in range(1, max_iters + 1):
             if self.n == 0 or not any(current):
                 break
+            completed_iters = it
             di, ri = self._roulette(self.dw), self._roulette(self.rw)
+            self.usage[self.destroy_ops[di].__name__] += 1
+            self.usage[self.repair_ops[ri].__name__] += 1
+
             cand = [d[:] for d in current]
             cand = self.destroy_ops[di](cand)
             cand = self.repair_ops[ri](cand)
@@ -353,32 +378,51 @@ class ALNS:
                     current, cur_obj, sigma = cand, cand_obj, SIGMA_BEST
                     self.stats[self.destroy_ops[di].__name__] += 1
                     self.stats[self.repair_ops[ri].__name__] += 1
+                    best_iteration = it
+                    stagnant = 0
                 elif cand_obj > cur_obj + 1e-9:
                     current, cur_obj, sigma = cand, cand_obj, SIGMA_BETTER
-                elif self.rng.random() < math.exp((cand_obj - cur_obj) / temp):
-                    current, cur_obj, sigma = cand, cand_obj, SIGMA_ACCEPTED
+                    stagnant += 1
+                else:
+                    diff = cand_obj - cur_obj
+                    prob = math.exp(max(diff / temp, -700.0))
+                    if self.rng.random() < prob:
+                        current, cur_obj, sigma = cand, cand_obj, SIGMA_ACCEPTED
+                    stagnant += 1
+            else:
+                stagnant += 1
 
             rf = self.p["reaction_factor"]
-            self.dw[di] = (1 - rf) * self.dw[di] + rf * max(sigma, 0.5)
-            self.rw[ri] = (1 - rf) * self.rw[ri] + rf * max(sigma, 0.5)
-            temp *= self.p["cooling_rate"]
-            if it % 10 == 9:
+            self.dw[di] = max(0.25, (1 - rf) * self.dw[di] + rf * max(sigma, 0.5))
+            self.rw[ri] = max(0.25, (1 - rf) * self.rw[ri] + rf * max(sigma, 0.5))
+            temp = max(temp * self.p["cooling_rate"], 1e-6)
+            if record_every == 1 or it % record_every == 0:
                 history.append(round(best_obj, 2))
+            if stagnation_limit and stagnant >= int(stagnation_limit):
+                break
 
         runtime = (time.perf_counter() - t0) * 1000
         total_cost, total_km = self.cost(best)
+        violations = self.count_violations(best)
         return {
+            "algorithm": "Adaptive Large Neighborhood Search (ALNS)",
             "solution": best,
             "schedule": [self.simulate_day(d) or [] for d in best],
             "objective": best_obj,
             "initial_objective": init_obj,
             "improvement_pct": 0 if not init_obj else (best_obj - init_obj) / abs(init_obj) * 100,
             "runtime_ms": runtime,
-            "iterations": int(self.p["iterations"]),
+            "iterations": completed_iters,
+            "best_iteration": best_iteration,
+            "feasible": violations == 0,
+            "constraint_violations": violations,
             "transport_cost": total_km * self.rate,
             "ticket_cost": total_cost - total_km * self.rate,
+            "total_cost": total_cost,
             "total_km": total_km,
+            "stops": sum(len(d) for d in best),
             "operator_wins": self.stats,
+            "operator_usage": self.usage,
             "operator_weights": {
                 **{op.__name__: round(w, 2) for op, w in zip(self.destroy_ops, self.dw)},
                 **{op.__name__: round(w, 2) for op, w in zip(self.repair_ops, self.rw)},
