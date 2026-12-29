@@ -40,6 +40,15 @@ interface Segment {
   travel_km: number;
   cost: number;
   suitability: number;
+  why?: {
+    rule: string;
+    strength: number;
+    interest: string;
+    budget: string;
+    distance: string;
+    output: string;
+    text: string;
+  } | null;
   asset: {
     id: number;
     name: string;
@@ -476,6 +485,17 @@ export default function TripItineraryPage() {
                               Score {s.suitability.toFixed(2)}
                             </span>
                           </div>
+
+                          {s.why && (
+                            <p
+                              className="mt-2 rounded-md bg-blue-50 dark:bg-blue-950/40 px-2.5 py-1.5 text-xs text-blue-900 dark:text-blue-200"
+                              title={`Strongest fuzzy rule ${s.why.rule}: IF interest is ${s.why.interest} AND budget is ${s.why.budget} AND distance is ${s.why.distance} THEN suitability is ${s.why.output} (firing strength ${s.why.strength.toFixed(2)})`}
+                            >
+                              <span className="font-semibold">Why recommended: </span>
+                              {s.why.text}. Fuzzy rule {s.why.rule} gives{' '}
+                              <span className="font-semibold">{s.why.output}</span> suitability.
+                            </p>
+                          )}
                         </div>
                       </li>
                     ))}

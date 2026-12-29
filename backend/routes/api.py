@@ -10,7 +10,7 @@ from sqlalchemy import func
 
 from ai import nlp
 from ai.alns import DEFAULT_PARAMS
-from ai.pipeline import (generate_itinerary, known_regions, load_alns_settings,
+from ai.pipeline import (explain_itinerary, generate_itinerary, known_regions, load_alns_settings,
                          save_alns_settings)
 from models import (AlgorithmMetrics, Itinerary, ItinerarySegment, TravelAsset,
                     TravelProfile, TripRequest, User, db)
@@ -292,6 +292,10 @@ def api_trip_detail(trip_id):
     if not it:
         return jsonify({"error": "This trip has no itinerary yet. Try regenerating it."}), 404
 
+    try:
+        why = explain_itinerary(trip, it)
+    except Exception:  # an explanation must never break the itinerary page
+        why = {}
     days = defaultdict(list)
     for s in it.segments:
         days[s.day_no].append({
@@ -303,6 +307,7 @@ def api_trip_detail(trip_id):
             "travel_km": s.travel_km,
             "cost": s.cost,
             "suitability": s.suitability,
+            "why": why.get(s.id),
             "asset": {
                 "id": s.asset.id,
                 "name": s.asset.name,

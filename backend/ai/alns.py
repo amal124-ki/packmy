@@ -88,7 +88,7 @@ class ALNS:
         self.open = [to_min(x["asset"].open_time) for x in candidates]
         self.close = [to_min(x["asset"].close_time) for x in candidates]
         self.visit = [x["asset"].visit_minutes for x in candidates]
-        self.ticket = [x["asset"].est_cost * travellers for x in candidates]
+        self.ticket = [x.get("ticket_pp", x["asset"].est_cost) * travellers for x in candidates]
         self.score = [x["score"] for x in candidates]
         self.cat = [(x["asset"].category or "").lower() for x in candidates]
 

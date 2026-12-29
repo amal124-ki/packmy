@@ -107,3 +107,22 @@ python backend/benchmark_alns.py
 python backend/experiments/run_alns_evaluation.py
 ```
 Evaluates Adaptive Large Neighborhood Search (ALNS) across all 5 Malaysian regions (30 independent seeded runs per region), saving raw CSVs and ALNS convergence/operator charts under `backend/experiments/results/`.
+
+## 4. Fuzzy Module and Tests
+
+The fuzzy module (`backend/ai/fuzzy.py`) gives each attraction a score from 0 to 1.
+It uses three inputs: interest match, budget ratio (ticket price ÷ daily allowance)
+and distance, with 27 Mamdani rules. The membership values come from Survey 1
+(40 respondents). They are saved in `backend/ai/fuzzy_params.json`, so we can
+change them without editing the code.
+
+`fuzzy_params_survey1.json` is a backup of the Survey 1 values. The tests always
+use this file.
+
+To run the tests:
+
+```powershell
+cd backend
+python tests\test_fuzzy.py
+```
+Every line should show `ok`.
