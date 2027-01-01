@@ -366,7 +366,8 @@ def api_storefront():
             "min_price": round(min_price, 2),
             "image": DESTINATION_IMAGES.get(dest_name, pkgs[0].hero_image or "/img/bg.jpg"),
         })
-    destinations.sort(key=lambda d: d["package_count"], reverse=True)
+    destinations.sort(key=lambda d: (d["name"] in DESTINATION_IMAGES, d["package_count"]), reverse=True)
+    destinations = destinations[:10]
 
     today = date.today()
     active_promos = PromoCode.query.filter_by(is_active=True).all()

@@ -4,6 +4,8 @@ import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
+  ChevronLeft,
+  ChevronRight,
   Compass,
   Filter,
   Scale,
@@ -39,6 +41,8 @@ function PackagesCatalog() {
   const [promoOnly, setPromoOnly] = useState(searchParams.get('promo_only') === '1');
   const [sort, setSort] = useState(searchParams.get('sort') || 'featured');
   const [showFiltersMobile, setShowFiltersMobile] = useState(false);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 6;
 
   // Side-by-side comparison state (up to 3 packages)
   const [compareList, setCompareList] = useState<PackageCardItem[]>([]);
@@ -65,6 +69,7 @@ function PackagesCatalog() {
   }, [q, destination, category, days, maxPrice, promoOnly, sort]);
 
   useEffect(() => {
+    setPage(1);
     fetchPackages();
   }, [fetchPackages]);
 
@@ -91,6 +96,19 @@ function PackagesCatalog() {
   }
 
   const hasActiveFilters = Boolean(q || destination || category || days || maxPrice || promoOnly);
+  const totalPages = Math.max(1, Math.ceil(packages.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pageStart = packages.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
+  const pageEnd = Math.min(packages.length, safePage * PAGE_SIZE);
+  const pagedPackages = packages.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  function goToPage(next: number) {
+    const clamped = Math.max(1, Math.min(totalPages, next));
+    setPage(clamped);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
 
   return (
     <div className="w-full pb-20">
@@ -238,7 +256,14 @@ function PackagesCatalog() {
           <div className="lg:col-span-9 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                Showing <span className="font-semibold text-zinc-950 dark:text-zinc-50">{packages.length}</span>{' '}
+                Showing{' '}
+                <span className="font-semibold text-zinc-950 dark:text-zinc-50">
+                  {packages.length === 0 ? 0 : `${pageStart}–${pageEnd}`}
+                </span>{' '}
+                of{' '}
+                <span className="font-semibold text-zinc-950 dark:text-zinc-50">
+                  {packages.length}
+                </span>{' '}
                 {packages.length === 1 ? 'package' : 'packages'}
                 {destination ? ` in ${destination}` : ''}
               </p>
@@ -280,16 +305,75 @@ function PackagesCatalog() {
                 }
               />
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {packages.map((pkg) => (
-                  <PackageCard
-                    key={pkg.id}
-                    pkg={pkg}
-                    comparing={compareList.some((c) => c.id === pkg.id)}
-                    onToggleCompare={toggleCompare}
-                  />
-                ))}
-              </div>
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {pagedPackages.map((pkg) => (
+                    <PackageCard
+                      key={pkg.id}
+                      pkg={pkg}
+                      comparing={compareList.some((c) => c.id === pkg.id)}
+                      onToggleCompare={toggleCompare}
+                    />
+                  ))}
+                </div>
+
+                {totalPages > 1 && (
+                  <nav
+                    aria-label="Packages pagination"
+                    className="mt-8 pt-6 border-t border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-4"
+                  >
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                      Page{' '}
+                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                        {safePage}
+                      </span>{' '}
+                      of{' '}
+                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                        {totalPages}
+                      </span>{' '}
+                      ({packages.length} total packages)
+                    </p>
+
+                    <div className="flex items-center gap-1.5 flex-wrap justify-center">
+                      <button
+                        type="button"
+                        disabled={safePage <= 1}
+                        onClick={() => goToPage(safePage - 1)}
+                        className="btn-secondary btn-sm"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                        Previous
+                      </button>
+
+                      {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((num) => (
+                        <button
+                          key={num}
+                          type="button"
+                          onClick={() => goToPage(num)}
+                          aria-current={num === safePage ? 'page' : undefined}
+                          className={`min-w-[34px] h-[34px] px-2.5 rounded-md text-xs font-semibold transition-colors ${
+                            num === safePage
+                              ? 'bg-brand-600 text-white shadow-sm'
+                              : 'bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                          }`}
+                        >
+                          {num}
+                        </button>
+                      ))}
+
+                      <button
+                        type="button"
+                        disabled={safePage >= totalPages}
+                        onClick={() => goToPage(safePage + 1)}
+                        className="btn-secondary btn-sm"
+                      >
+                        Next
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </nav>
+                )}
+              </>
             )}
           </div>
         </div>

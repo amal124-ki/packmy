@@ -105,12 +105,12 @@
     ]
   },
   "rule_weights": {
-    "interest": 0.5,
-    "budget": 0.25,
-    "distance": 0.25
+    "interest": 0.6,
+    "budget": 0.22,
+    "distance": 0.18
   },
   "interest_weights": {
-    "category": 0.7,
+    "category": 0.8,
     "tag": 0.45,
     "no_interest_default": 0.5
   }

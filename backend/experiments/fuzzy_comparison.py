@@ -11,7 +11,7 @@ from ai.alns import ALNS, PACE_SETTINGS
 from ai.pipeline import TRANSPORT_RATE_PER_KM
 from seed import ATTRACTIONS, HOTELS
 
-fuzzy.load_params(os.path.join(os.path.dirname(fuzzy.__file__), "fuzzy_params_survey1.json"))
+fuzzy.load_params(os.path.join(os.path.dirname(fuzzy.__file__), "fuzzy_params.json"))
 
 def make_asset(name, cat, tags, lat, lon, cost, mins, op, cl, rating, desc, region):
     o = SimpleNamespace(name=name, category=cat, tags=tags, region=region, latitude=lat, longitude=lon,
